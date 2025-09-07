@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Messenger-like Chat — Demo</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --bg:#f0f2f5;
+      --panel:#fff;
+      --blue:#0084ff;
+      --muted:#8b94a6;
+      --bubble-out:#e4f0ff;
+      --bubble-in:#f1f1f1;
+      --accent:#2d88ff;
+      font-family: "Helvetica Neue", Arial, sans-serif;
+    }
+    html,body{height:100%;margin:0;background:var(--bg);}
+    .app{
+      width:100%;
+      height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:18px;
+      box-sizing:border-box;
+    }
+
+    .chat-window{
+      width:920px;
+      max-width:100%;
+      height:720px;
+      background:linear-gradient(180deg,#ffffff 0%, #fbfdff 100%);
+      border-radius:12px;
+      box-shadow:0 8px 30px rgba(0,0,0,0.12);
+      display:grid;
+      grid-template-columns:280px 1fr;
+      overflow:hidden;
+    }
+
+    .sidebar{
+      border-right:1px solid #e6e9ef;
+      padding:18px;
+      background:var(--panel);
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+    .brand{display:flex;align-items:center;gap:12px}
+    .brand .logo{
+      width:42px;height:42px;border-radius:50%;background:var(--blue);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:20px;
+    }
+    .search{
+      padding:10px;border-radius:8px;border:1px solid #eef2f6;background:#fbfdff;
+    }
+    .chat-list{overflow:auto;padding-right:6px}
+    .chat-item{display:flex;gap:10px;align-items:center;padding:10px;border-radius:8px;cursor:pointer}
+    .chat-item:hover{background:#f6f8fb}
+    .avatar{width:40px;height:40px;border-radius:50%;background:#d9eaff;display:flex;align-items:center;justify-content:center;color:#1656a6;font-weight:700}
+
+    .main{
+      display:flex;
+      flex-direction:column;
+      background:var(--panel);
+    }
+    .header{
+      display:flex;align-items:center;gap:12px;padding:14px;border-bottom:1px solid #eef2f6;
+    }
+    .header .title{font-weight:600}
+.messages{
+  flex:1;
+  padding:20px;
+  overflow:auto;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+
+  background: url("theme.png") center center no-repeat;
+  background-size: cover;
+}
+
+    .row{display:flex;gap:10px;align-items:flex-end;max-width:80%}
+    .row.me{margin-left:auto;flex-direction:row-reverse}
+    .row .bubble{
+      padding:10px 14px;border-radius:18px;line-height:1.35;box-shadow:0 1px 0 rgba(0,0,0,0.02);
+      max-width:70ch;word-wrap:break-word;
+    }
+    .row.me .bubble{background:var(--bubble-out);border-bottom-right-radius:6px}
+    .row.me .meta{ text-align:right; color:var(--muted); font-size:11px}
+    .row.other .bubble{background:var(--bubble-in);border-bottom-left-radius:6px}
+    .meta{font-size:11px;color:var(--muted);margin-top:6px}
+
+    .msg-avatar{width:32px;height:32px;border-radius:50%;background:#d9eaff;display:flex;align-items:center;justify-content:center;font-weight:700;color:#1656a6;font-size:13px}
+
+    .composer{display:flex;align-items:center;padding:12px;border-top:1px solid #eef2f6;gap:10px}
+    .composer input[type="text"]{
+      flex:1;padding:12px;border-radius:20px;border:1px solid #e6e9ef;background:#fff;outline:none;font-size:15px;
+    }
+    .send-btn{
+      background:var(--blue);color:white;padding:10px 14px;border-radius:20px;border:none;font-weight:600;cursor:pointer;
+    }
+    .typing{
+      font-size:13px;color:var(--muted);padding-left:10px;height:18px;
+    }
+
+    .system{display:flex;justify-content:center;color:var(--muted);font-size:13px;margin:6px 0}
+
+    @media (max-width:760px){
+      .chat-window{grid-template-columns:1fr; height:100vh;border-radius:0}
+      .sidebar{display:none}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="chat-window" role="application">
+      <div class="sidebar">
+        <div class="brand">
+          <div class="logo">M</div>
+          <div>
+            <div style="font-weight:700">Messenger Demo</div>
+            <div style="font-size:12px;color:var(--muted)">Real-time demo</div>
+          </div>
+        </div>
+        <input id="search" class="search" placeholder="Search or start new chat" />
+        <div class="chat-list"></div>
+      </div>
+      <div class="main">
+        <div class="header">
+          <div class="msg-avatar">ME</div>
+          <div style="flex:1">
+            <div class="title">Open Chat</div>
+            <div style="font-size:12px;color:var(--muted)">Group / Direct</div>
+          </div>
+        </div>
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <div class="composer">
+          <input id="input" type="text" placeholder="Type a message..." autocomplete="off" />
+          <button id="send" class="send-btn">☺️</button>
+          <div id="typing" class="typing" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    (function(){
+      const socket = io();
+      const messagesEl = document.getElementById('messages');
+      const inputEl = document.getElementById('input');
+      const sendBtn = document.getElementById('send');
+      const typingEl = document.getElementById('typing');
+
+      let username = localStorage.getItem('chat_name') || '';
+      if (!username) {
+        username = prompt('Pick a display name') || ('User' + Math.floor(Math.random()*9000));
+        localStorage.setItem('chat_name', username);
+      }
+
+      function avatarFromName(name){ return name ? name[0].toUpperCase() : '?'; }
+      function timeShort(iso){
+        const d = new Date(iso);
+        const hh = d.getHours();
+        const mm = String(d.getMinutes()).padStart(2,'0');
+        const ampm = hh >= 12 ? 'pm' : 'am';
+        const h12 = ((hh + 11) % 12) + 1;
+        return `${h12}:${mm} ${ampm}`;
+      }
+
+      socket.emit('join', username);
+
+      let typingTimer = null;
+      inputEl.addEventListener('input', () => {
+        socket.emit('typing', true);
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => { socket.emit('typing', false); }, 800);
+
+        if (inputEl.value.trim()) {
+          sendBtn.textContent = "Send";
+        } else {
+          sendBtn.textContent = "☺️";
+        }
+      });
+
+      sendBtn.addEventListener('click', doSend);
+      inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSend(); });
+
+      function doSend(){
+        let txt = inputEl.value.trim();
+        if (!txt) {
+          txt = "☺️";
+        }
+        socket.emit('message', { text: txt });
+        inputEl.value = '';
+        sendBtn.textContent = "☺️";
+        socket.emit('typing', false);
+      }
+
+      function appendMessage(data, me=false){
+        const row = document.createElement('div');
+        row.className = 'row ' + (me ? 'me' : 'other');
+        const avatar = document.createElement('div');
+        avatar.className = 'msg-avatar';
+        avatar.textContent = avatarFromName(data.user);
+        const content = document.createElement('div');
+        content.style.display = 'flex';
+        content.style.flexDirection = 'column';
+
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        bubble.innerText = data.text;
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.innerText = `${data.user} • ${timeShort(data.time)}`;
+
+        content.appendChild(bubble);
+        content.appendChild(meta);
+        row.appendChild(avatar);
+        row.appendChild(content);
+        messagesEl.appendChild(row);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+
+      function appendSystem(msg){
+        const el = document.createElement('div');
+        el.className = 'system';
+        el.innerText = msg;
+        messagesEl.appendChild(el);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+
+      socket.on('message', (m) => { appendMessage(m, m.user === username); });
+      socket.on('system', (txt) => { appendSystem(txt); });
+      socket.on('typing', ({name, isTyping}) => {
+        typingEl.textContent = isTyping ? `${name} is typing…` : '';
+      });
+
+      inputEl.focus();
+    })();
+  </script>
+</body>
+</html>
